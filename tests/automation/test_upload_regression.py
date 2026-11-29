@@ -7,7 +7,7 @@ import time
 import unittest
 import uuid
 
-from server import UPLOAD_CHUNK_SIZE, app
+from server import APP_DIR, DEFAULT_UPLOAD_FOLDER, UPLOAD_CHUNK_SIZE, app
 from tests.feature_catalog import FEATURES, GLOBAL_ACTIONS, section_markup
 
 
@@ -158,6 +158,20 @@ class UploadRegressionTests(unittest.TestCase):
         download = self.client.get("/api/tools/jobs/" + job_id + "/download")
         self.assertEqual(200, download.status_code)
         self.assertIn(b"Ada", download.data)
+
+    def test_default_upload_directory_is_next_to_the_application(self):
+        self.assertTrue(os.path.isabs(DEFAULT_UPLOAD_FOLDER))
+        self.assertEqual(os.path.join(APP_DIR, 'uploads'), DEFAULT_UPLOAD_FOLDER)
+
+    def test_upload_creates_a_missing_folder(self):
+        missing = os.path.join(self.upload_dir.name, 'nested')
+        app.config['UPLOAD_FOLDER'] = missing
+
+        response = self.post_chunk(b'abc')
+
+        self.assertEqual(200, response.status_code)
+        with open(os.path.join(missing, 'sample.txt'), 'rb') as uploaded:
+            self.assertEqual(b'abc', uploaded.read())
 
     def test_rejects_incorrect_declared_size(self):
         response = self.post_chunk(b"short", total_chunks=2, total_size=12)
