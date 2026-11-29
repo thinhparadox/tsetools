@@ -26,7 +26,7 @@ Open VSCode Terminal (recommended) and cd to your project folder
 ### macOS/Linux (bash/zsh)
 1. **Clone the repository:** (first time only)
    
-   git clone https://github.com/tkytkqc6t/tsetools.git
+   git clone https://github.com/thinhparadox/tsetools.git
    
    cd tsetools
    
@@ -53,7 +53,7 @@ Then open your browser and go to http://127.0.0.1:5000 as directed in the comman
 1. **Clone the repository:** (first time only)
    powershell
    
-   git clone https://github.com/tkytkqc6t/tsetools.git
+   git clone https://github.com/thinhparadox/tsetools.git
    
    cd tsetools
    
