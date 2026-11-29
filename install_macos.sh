@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e  # exit on error
 
-REPO_URL="https://github.com/tkytkqc6t/tsetools.git"
+REPO_URL="https://github.com/thinhparadox/tsetools.git"
 REPO_NAME="tsetools"
 
 # 1. Clone repo if not exists
