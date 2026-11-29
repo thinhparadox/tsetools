@@ -16,12 +16,11 @@ if [ -d .git ]; then
 fi
 [ -x venv/bin/python ] || python3 -m venv venv
 venv/bin/python -m pip install -r requirements.txt
-if command -v npm >/dev/null 2>&1 && [ -f frontend/package.json ]; then (cd frontend && npm install && npm run build); fi
-venv/bin/python -m uvicorn fastapi_server:app --host 127.0.0.1 --port 8000 &
+venv/bin/python server.py &
 SERVER_PID=$!
 trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
-for _ in {1..30}; do curl --silent --fail http://127.0.0.1:8000/api/v1/health >/dev/null && break; sleep 1; done
-curl --silent --fail http://127.0.0.1:8000/api/v1/health >/dev/null || { echo "The server did not become ready." >&2; exit 1; }
-URL="http://127.0.0.1:8000"
+for _ in {1..30}; do curl --silent --fail http://127.0.0.1:5000/ | grep -q "TSE Tools Suite" && break; sleep 1; done
+curl --silent --fail http://127.0.0.1:5000/ | grep -q "TSE Tools Suite" || { echo "The server did not become ready." >&2; exit 1; }
+URL="http://127.0.0.1:5000/"
 open "$URL"
 wait "$SERVER_PID"

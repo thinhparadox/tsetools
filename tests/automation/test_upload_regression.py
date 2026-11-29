@@ -3,6 +3,7 @@
 import io
 import os
 import tempfile
+import time
 import unittest
 import uuid
 
@@ -131,6 +132,32 @@ class UploadRegressionTests(unittest.TestCase):
 
         self.assertEqual(409, response.status_code)
         self.assertEqual({"error": "Chunks must be uploaded once, in order"}, response.get_json())
+
+    def test_feature_job_processes_uploaded_json_without_returning_the_whole_file(self):
+        content = b'[{"id":1,"name":"Ada"},{"id":2,"name":"Lin"}]'
+        uploaded = self.post_chunk(content, filename="rows.json")
+        name = uploaded.get_json()["filename"]
+        preview = self.client.get("/uploads/" + name + "/preview")
+
+        self.assertEqual(200, preview.status_code)
+        self.assertIn("Ada", preview.get_json()["text"])
+        job = self.client.post("/api/tools/jobs", json={
+            "filename": name, "operation": "json_to_csv", "params": {},
+        })
+        self.assertEqual(202, job.status_code)
+        job_id = job.get_json()["id"]
+        status = {}
+        for _ in range(50):
+            status = self.client.get("/api/tools/jobs/" + job_id).get_json()
+            if status["status"] in ("completed", "failed"):
+                break
+            time.sleep(0.05)
+
+        self.assertEqual("completed", status["status"])
+        self.assertEqual(2, status["rows"])
+        download = self.client.get("/api/tools/jobs/" + job_id + "/download")
+        self.assertEqual(200, download.status_code)
+        self.assertIn(b"Ada", download.data)
 
     def test_rejects_incorrect_declared_size(self):
         response = self.post_chunk(b"short", total_chunks=2, total_size=12)
