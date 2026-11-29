@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-set "REPO_URL=https://github.com/tkytkqc6t/tsetools.git"
+set "REPO_URL=https://github.com/thinhparadox/tsetools.git"
 set "REPO_BRANCH=main"
 set "SCRIPT_DIR=%~dp0"
 if exist "%SCRIPT_DIR%server.py" (set "REPO_DIR=%SCRIPT_DIR%") else (
