@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-REPO_URL="https://github.com/tkytkqc6t/tsetools.git"
+REPO_URL="https://github.com/thinhparadox/tsetools.git"
 REPO_BRANCH="main"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f "$SCRIPT_DIR/fastapi_server.py" ] && [ -f "$SCRIPT_DIR/requirements.txt" ]; then REPO_DIR="$SCRIPT_DIR"; else
