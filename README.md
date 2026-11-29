@@ -46,4 +46,4 @@ Go to your project folder
 #### The run_* files will automatically:
 - Clone the repository from the main branch when no checkout exists
 - Activate the virtual environment
-- Start the server and open it in your browser at http://127.0.0.1:8000
+- Start the tools server and open it in your browser at http://127.0.0.1:5000/
