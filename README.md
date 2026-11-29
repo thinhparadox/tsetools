@@ -41,7 +41,7 @@ Go to your project folder
 - Clone the repository
 - Create a Python virtual environment
 - Install dependencies
-- Start the server and open it in your browser at http://127.0.0.1:8000
+- Start the tools and open them in your browser at http://127.0.0.1:5000/
 
 #### The run_* files will automatically:
 - Clone the repository from the main branch when no checkout exists

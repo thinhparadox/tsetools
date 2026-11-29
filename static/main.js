@@ -12,7 +12,11 @@ function createUploadId() {
     });
 }
 
+const BROWSER_SAFE_BYTES = 8 * 1024 * 1024;
+const serverBackedFiles = {};
+
 async function uploadLargeFileInChunks(file, onProgress) {
+    if (file.size > 1024 * 1024 * 1024) throw new Error('File size must be less than 1 GB.');
     const chunkSize = 2 * 1024 * 1024;
     const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
     const uploadId = createUploadId();
@@ -40,28 +44,98 @@ async function uploadLargeFileInChunks(file, onProgress) {
         }
         if (onProgress) onProgress(end, file.size);
     }
+    return uploadedFilename;
+}
 
+async function placeUploadedFile(file, uploadedFilename, textareaId, feature) {
+    const textarea = document.getElementById(textareaId);
+    if (file.size > BROWSER_SAFE_BYTES) {
+        serverBackedFiles[feature] = {filename: uploadedFilename, size: file.size, name: file.name};
+        const response = await fetch(`/uploads/${encodeURIComponent(uploadedFilename)}/preview`);
+        if (!response.ok) throw new Error('The uploaded file could not be previewed.');
+        const preview = await response.json();
+        if (textarea) textarea.value = preview.text || '';
+        return true;
+    }
+    delete serverBackedFiles[feature];
     const response = await fetch(`/uploads/${encodeURIComponent(uploadedFilename)}`);
     if (!response.ok) throw new Error('Upload completed, but the file could not be loaded.');
-    return response.text();
+    if (textarea) textarea.value = await response.text();
+    return false;
+}
+
+function runServerBacked(feature, operation, params, outputId) {
+    const stored = serverBackedFiles[feature];
+    if (!stored) return false;
+    const output = document.getElementById(outputId);
+    if (output) {
+        output.style.color = 'black';
+        output.value = 'Processing on the server…';
+    }
+    delete stored.downloadUrl;
+    fetch('/api/tools/jobs', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({filename: stored.filename, operation: operation, params: params || {}})
+    }).then(response => response.json().then(body => ({ok: response.ok, body: body})))
+        .then(async ({ok, body}) => {
+            if (!ok) throw new Error(body.error || 'Could not start processing.');
+            let job = body;
+            while (job.status !== 'completed' && job.status !== 'failed') {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                const status = await fetch(`/api/tools/jobs/${job.id}`);
+                job = await status.json();
+                if (!status.ok) throw new Error(job.error || 'Processing failed.');
+            }
+            if (job.status === 'failed') throw new Error(job.error || 'Processing failed.');
+            stored.downloadUrl = `/api/tools/jobs/${job.id}/download`;
+            if (output) output.value = `Processed ${Number(job.rows || 0).toLocaleString()} rows from ${stored.name}. Use Download to save the result.`;
+        }).catch(error => {
+            if (output) {
+                output.style.color = 'red';
+                output.value = 'Error: ' + error.message;
+            }
+        });
+    return true;
+}
+
+function downloadServerBacked(feature) {
+    const stored = serverBackedFiles[feature];
+    if (!stored) return false;
+    if (!stored.downloadUrl) {
+        alert('The server is still processing this file. Try Download again when the result is ready.');
+        return true;
+    }
+    const link = document.createElement('a');
+    link.href = stored.downloadUrl;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return true;
 }
 
 async function loadExtractFile(file, format) {
     const status = document.getElementById(`extract${format}UploadStatus`);
-    const input = document.getElementById(`extract${format}Input`);
+    const feature = format === 'Json' ? 'data-extract-json' : 'data-extract-xml';
     const updatePreview = format === 'Json' ? updateExtractJsonPreview : updateExtractXmlPreview;
     status.classList.remove('hidden');
     status.textContent = 'Uploading in 2 MB chunks...';
     status.style.color = '';
 
     try {
-        const content = await uploadLargeFileInChunks(file, (sent, total) => {
+        const uploadedFilename = await uploadLargeFileInChunks(file, (sent, total) => {
             const percent = total ? (sent / total * 100).toFixed(1) : '100.0';
             status.textContent = `Uploading: ${percent}%`;
         });
-        input.value = content;
-        updatePreview();
-        status.textContent = `Loaded ${file.name}`;
+        const large = await placeUploadedFile(file, uploadedFilename, `extract${format}Input`, feature);
+        if (large) {
+            const preview = document.getElementById(`extract${format}Preview`);
+            if (preview) preview.textContent = document.getElementById(`extract${format}Input`).value;
+            status.textContent = `${file.name} is stored on the server. Extract runs there so the browser does not load the whole file.`;
+        } else {
+            updatePreview();
+            status.textContent = `Loaded ${file.name}`;
+        }
     } catch (error) {
         status.textContent = error.message || 'File upload failed.';
         status.style.color = 'red';
@@ -240,6 +314,7 @@ function extractJsonPreview() {
     let jsonText = document.getElementById('extractJsonInput').value;
     let parentCond = document.getElementById('extractJsonParent').value.trim();
     let fields = document.getElementById('extractJsonFields').value.split(',').map(f => f.trim()).filter(f => f);
+    if (runServerBacked('data-extract-json', 'json_extract', {fields: fields.join(','), parent: parentCond}, 'extractJsonOutput')) return;
     let resultDiv = document.getElementById('extractJsonResult');
     let outputTa = document.getElementById('extractJsonOutput');
     resultDiv.innerHTML = '';
@@ -330,6 +405,7 @@ function extractJsonPreview() {
 }
 
 function downloadJsonCSV() {
+    if (downloadServerBacked('data-extract-json')) return;
     if (!lastJsonExtractRows.length || !lastJsonExtractFields.length) {
         document.getElementById('extractJsonResult').innerHTML = '<span class="text-red-600">No data to download. Please extract first.</span>';
         return;
@@ -364,6 +440,7 @@ function extractXmlPreview() {
     let xmlText = document.getElementById('extractXmlInput').value;
     let parentCond = document.getElementById('extractXmlParent').value.trim();
     let fields = document.getElementById('extractXmlFields').value.split(',').map(f => f.trim()).filter(f => f);
+    if (runServerBacked('data-extract-xml', 'xml_extract', {fields: fields.join(','), parent: parentCond}, 'extractXmlOutput')) return;
     let resultDiv = document.getElementById('extractXmlResult');
     let outputTa = document.getElementById('extractXmlOutput');
     resultDiv.innerHTML = '';
@@ -447,6 +524,7 @@ function extractXmlPreview() {
 }
 
 function downloadXmlCSV() {
+    if (downloadServerBacked('data-extract-xml')) return;
     if (!lastXmlExtractRows.length || !lastXmlExtractFields.length) {
         document.getElementById('extractXmlResult').innerHTML = '<span class="text-red-600">No data to download. Please extract first.</span>';
         return;
@@ -1161,6 +1239,7 @@ document.addEventListener('DOMContentLoaded', function() {
             let errorCount = 0;
             const CHUNK_SIZE = 2 * 1024 * 1024;
             const uploadId = createUploadId();
+            let savedName = file.name;
             function uploadChunk(file, chunkIndex, totalChunks, start, end, onProgress, onComplete, onError) {
                 const chunk = file.slice(start, end);
                 const formData = new FormData();
@@ -1174,6 +1253,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 xhr.open('POST', '/uploads', true);
                 xhr.onload = function() {
                     if (xhr.status === 200) {
+                        try {
+                            const payload = JSON.parse(xhr.responseText);
+                            if (payload.filename) savedName = payload.filename;
+                        } catch (error) {}
                         onComplete();
                     } else {
                         onError();
@@ -1217,14 +1300,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     } else {
                         uploaded += file.size;
                         successCount++;
-                        jsonFilterUploadStatus.textContent = `Upload complete: ${file.name}`;
-                        // Fetch the uploaded file from the server and display in textarea
-                        fetch(`/uploads/${encodeURIComponent(file.name)}`)
-                            .then(response => response.text())
-                            .then(text => {
-                                document.getElementById('jsonFilterInput').value = text;
-                            });
-                        setTimeout(() => { jsonFilterUploadStatus.classList.add('hidden'); }, 1500);
+                        placeUploadedFile(file, savedName, 'jsonFilterInput', 'json-filter').then(large => {
+                            jsonFilterUploadStatus.textContent = large
+                                ? `${file.name} is stored on the server. Filter runs there so the browser does not load the whole file.`
+                                : `Loaded ${file.name}`;
+                        }).catch(error => {
+                            jsonFilterUploadStatus.textContent = error.message || 'File upload failed.';
+                            jsonFilterUploadStatus.style.color = 'red';
+                        });
                         onFileComplete();
                     }
                 }
@@ -1259,6 +1342,7 @@ document.addEventListener('DOMContentLoaded', function() {
             let errorCount = 0;
             const CHUNK_SIZE = 2 * 1024 * 1024;
             const uploadId = createUploadId();
+            let savedName = file.name;
             function uploadChunk(file, chunkIndex, totalChunks, start, end, onProgress, onComplete, onError) {
                 const chunk = file.slice(start, end);
                 const formData = new FormData();
@@ -1272,6 +1356,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 xhr.open('POST', '/uploads', true);
                 xhr.onload = function() {
                     if (xhr.status === 200) {
+                        try {
+                            const payload = JSON.parse(xhr.responseText);
+                            if (payload.filename) savedName = payload.filename;
+                        } catch (error) {}
                         onComplete();
                     } else {
                         onError();
@@ -1315,8 +1403,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     } else {
                         uploaded += file.size;
                         successCount++;
-                        xmlFilterUploadStatus.textContent = `Upload complete: ${file.name}`;
-                        setTimeout(() => { xmlFilterUploadStatus.classList.add('hidden'); }, 1500);
+                        placeUploadedFile(file, savedName, 'xmlFilterInput', 'xml-filter').then(large => {
+                            xmlFilterUploadStatus.textContent = large
+                                ? `${file.name} is stored on the server. Filter runs there so the browser does not load the whole file.`
+                                : `Loaded ${file.name}`;
+                        }).catch(error => {
+                            xmlFilterUploadStatus.textContent = error.message || 'File upload failed.';
+                            xmlFilterUploadStatus.style.color = 'red';
+                        });
                         onFileComplete();
                     }
                 }
@@ -1354,6 +1448,7 @@ document.addEventListener('DOMContentLoaded', function() {
             let errorCount = 0;
             const CHUNK_SIZE = 2 * 1024 * 1024;
             const uploadId = createUploadId();
+            let savedName = file.name;
             function uploadChunk(file, chunkIndex, totalChunks, start, end, onProgress, onComplete, onError) {
                 const chunk = file.slice(start, end);
                 const formData = new FormData();
@@ -1367,6 +1462,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 xhr.open('POST', '/uploads', true);
                 xhr.onload = function() {
                     if (xhr.status === 200) {
+                        try {
+                            const payload = JSON.parse(xhr.responseText);
+                            if (payload.filename) savedName = payload.filename;
+                        } catch (error) {}
                         onComplete();
                     } else {
                         onError();
@@ -1412,14 +1511,15 @@ document.addEventListener('DOMContentLoaded', function() {
                         uploaded += file.size;
                         successCount++;
                         uploadProgressBar.style.width = '100%';
-                        uploadStatus.textContent = `Upload complete: ${file.name}`;
-                        // Fetch the uploaded file from the server and display in textarea
-                        fetch(`/uploads/${encodeURIComponent(file.name)}`)
-                            .then(response => response.text())
-                            .then(text => {
-                                document.getElementById('jsonCsvInput').value = text;
-                            });
-                        setTimeout(() => { uploadProgress.classList.add('hidden'); uploadStatus.classList.add('hidden'); }, 1500);
+                        placeUploadedFile(file, savedName, 'jsonCsvInput', 'json-csv').then(large => {
+                            uploadProgressBar.style.width = '100%';
+                            uploadStatus.textContent = large
+                                ? `${file.name} is stored on the server. Convert runs there so the browser does not load the whole file.`
+                                : `Loaded ${file.name}`;
+                        }).catch(error => {
+                            uploadStatus.textContent = error.message || 'File upload failed.';
+                            uploadStatus.style.color = 'red';
+                        });
                         onFileComplete();
                     }
                 }
@@ -1453,6 +1553,7 @@ document.addEventListener('DOMContentLoaded', function() {
             let errorCount = 0;
             const CHUNK_SIZE = 2 * 1024 * 1024;
             const uploadId = createUploadId();
+            let savedName = file.name;
             function uploadChunk(file, chunkIndex, totalChunks, start, end, onProgress, onComplete, onError) {
                 const chunk = file.slice(start, end);
                 const formData = new FormData();
@@ -1466,6 +1567,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 xhr.open('POST', '/uploads', true);
                 xhr.onload = function() {
                     if (xhr.status === 200) {
+                        try {
+                            const payload = JSON.parse(xhr.responseText);
+                            if (payload.filename) savedName = payload.filename;
+                        } catch (error) {}
                         onComplete();
                     } else {
                         onError();
@@ -1509,14 +1614,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     } else {
                         uploaded += file.size;
                         successCount++;
-                        xmlUploadStatus.textContent = `Upload complete: ${file.name}`;
-                        // Fetch the uploaded file from the server and display in textarea
-                        fetch(`/uploads/${encodeURIComponent(file.name)}`)
-                            .then(response => response.text())
-                            .then(text => {
-                                document.getElementById('xmlCsvInput').value = text;
-                            });
-                        setTimeout(() => { xmlUploadStatus.classList.add('hidden'); }, 1500);
+                        placeUploadedFile(file, savedName, 'xmlCsvInput', 'xml-csv').then(large => {
+                            xmlUploadStatus.textContent = large
+                                ? `${file.name} is stored on the server. Convert runs there so the browser does not load the whole file.`
+                                : `Loaded ${file.name}`;
+                        }).catch(error => {
+                            xmlUploadStatus.textContent = error.message || 'File upload failed.';
+                            xmlUploadStatus.style.color = 'red';
+                        });
                         onFileComplete();
                     }
                 }
@@ -1582,6 +1687,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const el = document.getElementById(id);
                 if (el) el.innerHTML = '';
             });
+
+            Object.keys(serverBackedFiles).forEach(key => delete serverBackedFiles[key]);
 
             // Reset last extracted data
             if (typeof lastJsonExtractRows !== 'undefined') lastJsonExtractRows = [];
@@ -2535,6 +2642,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const output = document.getElementById('xmlCsvOutput');
             const rootElement = document.getElementById('xmlRootElement').value.trim();
             const includeAttributes = document.getElementById('includeAttributes').checked;
+            if (runServerBacked('xml-csv', 'xml_to_csv', {record_tag: rootElement, include_attributes: includeAttributes}, 'xmlCsvOutput')) return;
 
             try {
                 const parser = new DOMParser();
@@ -2647,6 +2755,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function downloadXmlCsv() {
+            if (downloadServerBacked('xml-csv')) return;
             const csvContent = document.getElementById('xmlCsvOutput').value;
 
             if (!csvContent || csvContent.trim() === '' || csvContent.startsWith('Error:')) {
@@ -2676,6 +2785,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function clearXmlCsv() {
+            delete serverBackedFiles['xml-csv'];
             document.getElementById('xmlCsvInput').value = '';
             document.getElementById('xmlCsvOutput').value = '';
             document.getElementById('xmlFileInput').value = '';
@@ -3045,6 +3155,7 @@ document.addEventListener('DOMContentLoaded', function() {
         function convertJsonToCsv() {
             const input = document.getElementById('jsonCsvInput').value;
             const output = document.getElementById('csvOutput');
+            if (runServerBacked('json-csv', 'json_to_csv', {}, 'csvOutput')) return;
 
             try {
                 const data = JSON.parse(input);
@@ -3073,6 +3184,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function downloadCsv() {
+            if (downloadServerBacked('json-csv')) return;
             const csvContent = document.getElementById('csvOutput').value;
 
             if (!csvContent || csvContent.trim() === '' || csvContent.startsWith('Error:')) {
@@ -3102,6 +3214,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function clearJsonCsv() {
+            delete serverBackedFiles['json-csv'];
             document.getElementById('jsonCsvInput').value = '';
             document.getElementById('csvOutput').value = '';
             document.getElementById('jsonFileInput').value = '';
@@ -3314,6 +3427,22 @@ document.addEventListener('DOMContentLoaded', function() {
             const arrayPath = document.getElementById('jsonArrayPath').value.trim();
             const logicOperator = document.getElementById('jsonLogicOperator').value;
             const output = document.getElementById('jsonFilterOutput');
+            if (serverBackedFiles['json-filter']) {
+                const conditions = [];
+                const container = document.getElementById('jsonFilterFields');
+                if (container) {
+                    container.querySelectorAll('[id^="jsonFilterField-"]').forEach(field => {
+                        const fieldName = field.querySelector('[id^="jsonFieldName-"]');
+                        const operator = field.querySelector('[id^="jsonOperator-"]');
+                        const fieldValue = field.querySelector('[id^="jsonFieldValue-"]');
+                        if (fieldName && operator && fieldValue && fieldName.value.trim()) {
+                            conditions.push({field: fieldName.value.trim(), operator: operator.value, value: fieldValue.value});
+                        }
+                    });
+                }
+                runServerBacked('json-filter', 'json_filter', {array_path: arrayPath, logic: logicOperator, conditions: conditions}, 'jsonFilterOutput');
+                return;
+            }
             
             // Clear cache at start of new filter operation
             conditionCache.clear();
@@ -3484,6 +3613,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function downloadJsonFilter() {
+            if (downloadServerBacked('json-filter')) return;
             const content = document.getElementById('jsonFilterOutput').value;
 
             if (!content || content.trim() === '' || content.startsWith('Error:')) {
@@ -3512,6 +3642,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function clearJsonFilter() {
+            delete serverBackedFiles['json-filter'];
             document.getElementById('jsonFilterInput').value = '';
             document.getElementById('jsonFilterOutput').value = '';
             document.getElementById('jsonArrayPath').value = 'users';
@@ -3605,6 +3736,20 @@ document.addEventListener('DOMContentLoaded', function() {
             const elementName = document.getElementById('xmlElementName').value.trim();
             const logicOperator = document.getElementById('xmlLogicOperator').value;
             const output = document.getElementById('xmlFilterOutput');
+            if (serverBackedFiles['xml-filter']) {
+                const conditions = [];
+                for (let i = 1; i <= xmlFilterFieldCount; i++) {
+                    const fieldType = document.getElementById(`xmlFieldType-${i}`);
+                    const fieldName = document.getElementById(`xmlFieldName-${i}`);
+                    const operator = document.getElementById(`xmlOperator-${i}`);
+                    const fieldValue = document.getElementById(`xmlFieldValue-${i}`);
+                    if (fieldType && fieldName && operator && fieldValue && fieldName.value.trim()) {
+                        conditions.push({type: fieldType.value, field: fieldName.value.trim(), operator: operator.value, value: fieldValue.value});
+                    }
+                }
+                runServerBacked('xml-filter', 'xml_filter', {record_tag: elementName, logic: logicOperator, conditions: conditions}, 'xmlFilterOutput');
+                return;
+            }
 
             conditionCache.clear();
 
@@ -3687,6 +3832,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function downloadXmlFilter() {
+            if (downloadServerBacked('xml-filter')) return;
             const content = document.getElementById('xmlFilterOutput').value;
 
             if (!content || content.trim() === '' || content.startsWith('Error:') || content === 'No matches found') {
@@ -3718,6 +3864,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function clearXmlFilter() {
+            delete serverBackedFiles['xml-filter'];
             document.getElementById('xmlFilterInput').value = '';
             document.getElementById('xmlFilterOutput').value = '';
             document.getElementById('xmlElementName').value = 'user';

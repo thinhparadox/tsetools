@@ -18,16 +18,9 @@ if not exist "venv\Scripts\python.exe" python -m venv venv
 call venv\Scripts\activate.bat
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-where npm >nul 2>nul
-if %ERRORLEVEL% EQU 0 if exist frontend\package.json (
-    pushd frontend
-    call npm install
-    call npm run build
-    popd
-)
-start "TSETools FastAPI" cmd /c "venv\Scripts\python.exe -m uvicorn fastapi_server:app --host 127.0.0.1 --port 8000"
+start "TSETools" cmd /c "venv\Scripts\python.exe server.py"
 for /l %%i in (1,1,30) do (
-    curl --silent --fail http://127.0.0.1:8000/api/v1/health >nul 2>nul
+    curl --silent --fail http://127.0.0.1:5000/ | findstr /C:"TSE Tools Suite" >nul
     if not errorlevel 1 goto ready
     timeout /t 1 /nobreak >nul
 )
@@ -35,6 +28,6 @@ echo The server did not become ready.
 popd
 exit /b 1
 :ready
-start "" http://127.0.0.1:8000
+start "" http://127.0.0.1:5000/
 popd
 endlocal

@@ -19,7 +19,6 @@ from typing import Any, Dict, Iterable, Iterator
 
 import ijson
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -263,16 +262,11 @@ def download_job(job_id: str) -> FileResponse:
     return FileResponse(job["output"], media_type="text/csv", filename="tsetools-result.csv")
 
 
-# Keep all existing TSETools routes available when this is the local launcher.
-# API routes are registered above, so the catch-all mount does not shadow them.
+# The tools UI is always the application root. Large JSON and XML files are
+# processed by the feature endpoints inside that same application.
 from fastapi.middleware.wsgi import WSGIMiddleware
 from server import app as legacy_flask_app
-_react_dist = Path(__file__).parent / "frontend" / "dist"
-if _react_dist.is_dir():
-    app.mount("/legacy", WSGIMiddleware(legacy_flask_app), name="legacy-flask")
-    app.mount("/", StaticFiles(directory=_react_dist, html=True), name="react")
-else:
-    app.mount("/", WSGIMiddleware(legacy_flask_app), name="legacy-flask")
+app.mount("/", WSGIMiddleware(legacy_flask_app), name="tools")
 
 
 if __name__ == "__main__":
