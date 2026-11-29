@@ -1,7 +1,7 @@
 @echo off
 setlocal
 
-set REPO_URL=https://github.com/tkytkqc6t/tsetools.git
+set REPO_URL=https://github.com/thinhparadox/tsetools.git
 set REPO_NAME=tsetools
 
 REM 1. Clone repo if not exists
