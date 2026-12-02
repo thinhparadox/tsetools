@@ -20,7 +20,8 @@ git pull --ff-only origin %REPO_BRANCH% >nul 2>nul
 if errorlevel 1 echo Warning: could not fast-forward the local checkout; continuing with its current files.
 if not exist "venv\Scripts\python.exe" python -m venv venv
 call venv\Scripts\activate.bat
-python -m pip install -r requirements.txt
+python -m pip install --upgrade "pip>=25.3"
+python -m pip install --no-cache-dir -r requirements.txt
 start "TSETools" cmd /c "venv\Scripts\python.exe server.py"
 for /l %%i in (1,1,30) do (
     curl --silent --fail http://127.0.0.1:5000/ | findstr /C:"TSE Tools Suite" >nul
