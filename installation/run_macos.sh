@@ -4,7 +4,12 @@ set -e
 REPO_URL="https://github.com/thinhparadox/tsetools.git"
 REPO_BRANCH="main"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -f "$SCRIPT_DIR/fastapi_server.py" ] && [ -f "$SCRIPT_DIR/requirements.txt" ]; then REPO_DIR="$SCRIPT_DIR"; else
+PARENT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+if [ -f "$SCRIPT_DIR/fastapi_server.py" ] && [ -f "$SCRIPT_DIR/requirements.txt" ]; then
+    REPO_DIR="$SCRIPT_DIR"
+elif [ -f "$PARENT_DIR/fastapi_server.py" ] && [ -f "$PARENT_DIR/requirements.txt" ]; then
+    REPO_DIR="$PARENT_DIR"
+else
     REPO_DIR="$SCRIPT_DIR/tsetools"
     [ -d "$REPO_DIR/.git" ] || git clone --branch "$REPO_BRANCH" --single-branch "$REPO_URL" "$REPO_DIR"
 fi
@@ -15,8 +20,7 @@ if [ -d .git ]; then
     git pull --ff-only origin "$REPO_BRANCH" || echo "Warning: could not fast-forward the local checkout; continuing with its current files."
 fi
 [ -x venv/bin/python ] || python3 -m venv venv
-venv/bin/python -m pip install --upgrade pip
-venv/bin/python -m pip install --no-cache-dir -r requirements.txt
+venv/bin/python -m pip install -r requirements.txt
 venv/bin/python server.py &
 SERVER_PID=$!
 trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT

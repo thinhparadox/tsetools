@@ -25,17 +25,17 @@ Go to your project folder
 
 ### macOS
 - Download 2 files:
-  + install_macos.sh: run it using below commands:<br>
-    chmod +x install_macos.sh <br>
-    ./install_macos.sh <br>
-  + run_macos.sh: run it next time of usage using below commands:<br>
-    chmod +x run_macos.sh <br>
-    ./run_macos.sh <br>
+  + installation/install_macos.sh: run it using below commands:<br>
+    chmod +x installation/install_macos.sh <br>
+    ./installation/install_macos.sh <br>
+  + installation/run_macos.sh: run it next time of usage using below commands:<br>
+    chmod +x installation/run_macos.sh <br>
+    ./installation/run_macos.sh <br>
 
 ### Windows
 - Download 2 files:
-  + install_windows.bat  --> just double click to run it
-  + run_windows.bat      --> just double click to run it
+  + installation/install_windows.bat  --> just double click to run it
+  + installation/run_windows.bat      --> just double click to run it
 
 #### The install_* files will automatically:
 - Clone the repository
