@@ -3,7 +3,11 @@ setlocal EnableExtensions EnableDelayedExpansion
 set "REPO_URL=https://github.com/thinhparadox/tsetools.git"
 set "REPO_BRANCH=main"
 set "SCRIPT_DIR=%~dp0"
-if exist "%SCRIPT_DIR%fastapi_server.py" (set "REPO_DIR=%SCRIPT_DIR%") else (
+if exist "%SCRIPT_DIR%fastapi_server.py" (
+    set "REPO_DIR=%SCRIPT_DIR%"
+) else if exist "%SCRIPT_DIR%..\fastapi_server.py" (
+    for %%I in ("%SCRIPT_DIR%..") do set "REPO_DIR=%%~fI"
+) else (
     set "REPO_DIR=%SCRIPT_DIR%tsetools"
     if not exist "!REPO_DIR!\.git" git clone --branch %REPO_BRANCH% --single-branch "%REPO_URL%" "!REPO_DIR!"
 )
@@ -16,6 +20,7 @@ git pull --ff-only origin %REPO_BRANCH% >nul 2>nul
 if errorlevel 1 echo Warning: could not fast-forward the local checkout; continuing with its current files.
 if not exist "venv\Scripts\python.exe" python -m venv venv
 call venv\Scripts\activate.bat
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 start "TSETools" cmd /c "venv\Scripts\python.exe server.py"
 for /l %%i in (1,1,30) do (
