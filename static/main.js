@@ -16,7 +16,7 @@ const BROWSER_SAFE_BYTES = 8 * 1024 * 1024;
 const serverBackedFiles = {};
 
 async function uploadLargeFileInChunks(file, onProgress) {
-    if (file.size > 1024 * 1024 * 1024) throw new Error('File size must be less than 1 GB.');
+    if (file.size > 1024 * 1024 * 1024) throw new Error('The maximum file size is 1 GB.');
     const chunkSize = 2 * 1024 * 1024;
     const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
     const uploadId = createUploadId();
@@ -2811,7 +2811,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Check file size (limit to 1GB)
             if (file.size > 1024 * 1024 * 1024) {
-                showXmlUploadStatus('File size must be less than 1GB', 'error');
+                showXmlUploadStatus('The maximum file size is 1 GB.', 'error');
                 return;
             }
 
@@ -3238,7 +3238,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Check file size (limit to 1GB)
             if (file.size > 1024 * 1024 * 1024) {
-                showUploadStatus('File size must be less than 1GB', 'error');
+                showUploadStatus('The maximum file size is 1 GB.', 'error');
                 return;
             }
 
@@ -4044,7 +4044,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const file = fileInput.files[0];
                 // Check file size (limit to 1GB)
                 if (file.size > 1024 * 1024 * 1024) {
-                    statusDiv.textContent = 'File size must be less than 1GB';
+                    statusDiv.textContent = 'The maximum file size is 1 GB.';
                     statusDiv.style.color = 'red'
                     return;
                 }
@@ -4074,7 +4074,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const file = fileInput.files[0];
                 // Check file size (limit to 1GB)
                 if (file.size > 1024 * 1024 * 1024) {
-                    statusDiv.textContent = 'File size must be less than 1GB';
+                    statusDiv.textContent = 'The maximum file size is 1 GB.';
                     statusDiv.style.color = 'red';
                     return;
                 }
