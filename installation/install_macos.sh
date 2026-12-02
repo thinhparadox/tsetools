@@ -20,7 +20,8 @@ if [ -d .git ]; then
     git pull --ff-only origin "$REPO_BRANCH" || echo "Warning: could not fast-forward the local checkout; continuing with its current files."
 fi
 [ -x venv/bin/python ] || python3 -m venv venv
-venv/bin/python -m pip install --upgrade pip
+# macOS 26 and pip 24.x cannot see the published pydantic-core wheels.
+venv/bin/python -m pip install --upgrade "pip>=25.3"
 venv/bin/python -m pip install --no-cache-dir -r requirements.txt
 venv/bin/python server.py &
 SERVER_PID=$!
