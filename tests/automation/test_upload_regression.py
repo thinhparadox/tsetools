@@ -42,6 +42,8 @@ class UploadRegressionTests(unittest.TestCase):
 
         self.assertEqual(200, response.status_code)
         self.assertIn(b"<!DOCTYPE html", response.data)
+        self.assertIn("TSE Tools - Inspired by AI", response.get_data(as_text=True))
+        self.assertNotIn("Version 1.8a", response.get_data(as_text=True))
 
     def test_all_tool_sections_and_actions_are_present_in_served_page(self):
         response = self.client.get("/")
@@ -155,9 +157,86 @@ class UploadRegressionTests(unittest.TestCase):
 
         self.assertEqual("completed", status["status"])
         self.assertEqual(2, status["rows"])
+        preview_result = self.client.get("/api/tools/jobs/" + job_id + "/preview")
+        self.assertEqual(200, preview_result.status_code)
+        self.assertFalse(preview_result.get_json()["truncated"])
+        self.assertIn("Ada", preview_result.get_json()["text"])
         download = self.client.get("/api/tools/jobs/" + job_id + "/download")
         self.assertEqual(200, download.status_code)
         self.assertIn(b"Ada", download.data)
+
+    def test_result_preview_hides_more_than_1000_lines(self):
+        rows = ",".join('{"id":%d,"name":"Ada"}' % index for index in range(1001))
+        uploaded = self.post_chunk(("[" + rows + "]").encode("utf-8"), filename="many.json")
+        self.assertEqual(200, uploaded.status_code)
+        job = self.client.post("/api/tools/jobs", json={
+            "filename": uploaded.get_json()["filename"],
+            "operation": "json_to_csv",
+            "params": {},
+        })
+        self.assertEqual(202, job.status_code)
+        job_id = job.get_json()["id"]
+        status = {}
+        for _ in range(50):
+            status = self.client.get("/api/tools/jobs/" + job_id).get_json()
+            if status["status"] in ("completed", "failed"):
+                break
+            time.sleep(0.05)
+
+        self.assertEqual("completed", status["status"])
+        preview_result = self.client.get("/api/tools/jobs/" + job_id + "/preview")
+        self.assertEqual(200, preview_result.status_code)
+        self.assertTrue(preview_result.get_json()["truncated"])
+        self.assertNotIn("text", preview_result.get_json())
+        download = self.client.get("/api/tools/jobs/" + job_id + "/download")
+        self.assertEqual(200, download.status_code)
+        self.assertGreater(download.data.count(b"\n"), 1000)
+
+    def wait_for_job(self, job_id):
+        status = {}
+        for _ in range(50):
+            status = self.client.get("/api/tools/jobs/" + job_id).get_json()
+            if status["status"] in ("completed", "failed"):
+                return status
+            time.sleep(0.05)
+        return status
+
+    def test_sample_files_convert_nested_fields_with_custom_delimiters(self):
+        root = os.path.join(os.path.dirname(__file__), "..", "..", "testdata")
+        json_bytes = open(os.path.join(root, "json2csv.json"), "rb").read()
+        xml_bytes = open(os.path.join(root, "xml2csv.xml"), "rb").read()
+        json_name = self.post_chunk(json_bytes, filename="json2csv.json").get_json()["filename"]
+        xml_name = self.post_chunk(xml_bytes, filename="xml2csv.xml").get_json()["filename"]
+
+        json_job = self.client.post("/api/tools/jobs", json={
+            "filename": json_name, "operation": "json_to_csv", "params": {"delimiter": ";"},
+        })
+        json_status = self.wait_for_job(json_job.get_json()["id"])
+        self.assertEqual("completed", json_status["status"])
+        json_csv = self.client.get("/api/tools/jobs/" + json_job.get_json()["id"] + "/download").data.decode("utf-8")
+        json_header = json_csv.split("\n", 1)[0].split(";")
+        self.assertIn("title", json_header)
+        self.assertIn("user.type", json_header)
+        self.assertIn("location.country", json_header)
+        self.assertIn("custom_fields.key", json_header)
+        self.assertIn("Recruiter | HiringManager", json_csv)
+        self.assertIn("App Template", json_csv)
+
+        xml_job = self.client.post("/api/tools/jobs", json={
+            "filename": xml_name,
+            "operation": "xml_to_csv",
+            "params": {"record_tag": "JobRequisition", "delimiter": "|"},
+        })
+        xml_status = self.wait_for_job(xml_job.get_json()["id"])
+        self.assertEqual("completed", xml_status["status"])
+        xml_csv = self.client.get("/api/tools/jobs/" + xml_job.get_json()["id"] + "/download").data.decode("utf-8")
+        xml_header = xml_csv.split("\n", 1)[0].split("|")
+        self.assertIn("DefaultData.RequisitionID", xml_header)
+        self.assertIn("LocationData.Country", xml_header)
+        self.assertIn("InterviewUsers.RecruiterName", xml_header)
+        self.assertIn("MY_TEST_REQ_1", xml_csv)
+        self.assertIn("Denmark", xml_csv)
+        self.assertIn("Recruiter Usera", xml_csv)
 
     def test_default_upload_directory_is_next_to_the_application(self):
         self.assertTrue(os.path.isabs(DEFAULT_UPLOAD_FOLDER))

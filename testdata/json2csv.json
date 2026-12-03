@@ -1,0 +1,140 @@
+[
+    {
+        "requisition_id": "1234",
+        "unique_id": "734657436574367856483",
+        "title": "JSON 2 CSV",
+        "apply_url": "https://www.google.com",
+        "details_url": null,
+        "description": "<div class='description'><p>Test</p></div>",
+        "requirements": null,
+        "extended_description": null,
+        "important_notes": null,
+        "salary": null,
+        "employment": {
+            "type": [],
+            "status": []
+        },
+        "questionnaire_id": null,
+        "job_code": "ABC123",
+        "dateposted": null,
+        "client_id_external": null,
+        "categories": [
+            "Warehouse Distribution & Transportation",
+            "Supply Chain"
+        ],
+        "department": null,
+        "company": {
+            "id": "5528-53361",
+            "name": "Thinh Test Feed",
+            "brand": "",
+            "account_name": null
+        },
+        "is_remote": false,
+        "is_internal": false,
+        "national_restaurant_number": null,
+        "record_name": null,
+        "language_code": "en-us",
+        "user": [
+            {
+                "type": "Recruiter",
+                "id": null,
+                "email": "dummyuser1@example.com",
+                "phone_number": null,
+                "name": null,
+                "employee_id": null,
+                "role_id": "HT_Role_1"
+            },
+            {
+                "type": "HiringManager",
+                "id": null,
+                "email": "dummyuser2@example.com",
+                "phone_number": null,
+                "name": null,
+                "employee_id": null,
+                "role_id": "HT_Role_2"
+            }
+        ],
+        "location": [
+            {
+                "location_name": null,
+                "street_address": null,
+                "location_id": "123",
+                "text": "Gastonia, North Carolina, United States",
+                "city": "Gastonia",
+                "state": "North Carolina",
+                "zip_code": null,
+                "country": "United States",
+                "state_abbr": null,
+                "country_abbr": null,
+                "lat": null,
+                "lon": null
+            }
+        ],
+        "custom_fields": [
+            {
+                "cf_key": "cf_app_template",
+                "key": "App Template",
+                "value": "562"
+            },
+            {
+                "cf_key": "cf_grade",
+                "key": "Grade",
+                "value": "00"
+            },
+            {
+                "cf_key": "cf_band",
+                "key": "Band",
+                "value": "00"
+            },
+            {
+                "cf_key": "cf_recruitment_group",
+                "key": "Recruitment Group",
+                "value": "Factory"
+            },
+            {
+                "cf_key": "cf_region",
+                "key": "Region",
+                "value": "North America"
+            },
+            {
+                "cf_key": "cf_job_country",
+                "key": "Job Country",
+                "value": "United States"
+            },
+            {
+                "cf_key": "cf_posting_status",
+                "key": "Posting Status",
+                "value": "Success"
+            },
+            {
+                "cf_key": "cf_job_board",
+                "key": "Job Board",
+                "value": "_external"
+            },
+            {
+                "cf_key": "cf_posting_start_date",
+                "key": "Posting Start Date",
+                "value": "08/06/2026"
+            },
+            {
+                "cf_key": "cf_job_is_external",
+                "key": "Job Is External",
+                "value": "true"
+            },
+            {
+                "cf_key": "cf_recruiting_method",
+                "key": "Recruiting Method",
+                "value": "1"
+            }
+        ],
+        "extra_data": {},
+        "facilities": [],
+        "translations": null,
+        "location_version": "v1",
+        "cvo": null,
+        "external_posting_date": null,
+        "external_create_date": null,
+        "posting_type": null,
+        "lang": null
+    }
+]

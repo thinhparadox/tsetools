@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<JobRequisitions xmlns:env="http://schemas.xmlsoap.org/soap/envelope/"
+                 xmlns:wd="urn:com.workday/bsvc">
+      <!-- REMOTE Standard Job Requisition -->
+      <!-- <JobRequisition>
+         <DefaultData>
+            <RequisitionID>JR-001</RequisitionID>
+            <Title>REMOTE Standard Job Requisition</Title>
+            <Description>     </Description>
+            <ApplyURL>https://www.google.com</ApplyURL>
+            <EmployeeType>Regular</EmployeeType>
+            <EmploymentStatus>Hourly</EmploymentStatus>
+            <Category>Non-Store</Category>
+         </DefaultData>
+         <LocationData>
+            <RemoteJob>Yes</RemoteJob>
+            <LocationID>N/A</LocationID>
+            <LocationName>Remote</LocationName>
+            <StreetAddress>Remote</StreetAddress>
+            <City>Remote</City>
+            <State>Remote</State>
+            <PostalCode>Remote</PostalCode>
+            <Country>Remote</Country>
+         </LocationData>
+         <AdditionalData>
+            <InternalJob>No</InternalJob>
+         </AdditionalData>
+         <InterviewUsers>
+            <RecruiterName>Recruiter Usera</RecruiterName>
+            <RecruiterEmail>thinh.dinh+recruiter1@paradox.ai</RecruiterEmail>
+            <HiringManagerName>Hiring Usera</HiringManagerName>
+            <HiringManagerEmail>thinh.dinh+hiring1@paradox.ai</HiringManagerEmail>
+         </InterviewUsers>
+   </JobRequisition> -->
+
+   <!-- NON-REMOTE Standard Job Requisition -->
+   <JobRequisition>
+      <DefaultData>
+         <!-- <RequisitionID>JR-002</RequisitionID> -->
+         <RequisitionID>MY_TEST_REQ_1</RequisitionID>
+         <Title>NON-REMOTE Standard Job Requisition</Title>
+         <Description>This is a NON-REMOTE Standard Job Requisition</Description>
+         <ApplyURL>https://www.google.com</ApplyURL>
+         <EmployeeType>Regular</EmployeeType>
+         <EmploymentStatus>Hourly</EmploymentStatus>
+         <Category>Non-Store</Category>
+         </DefaultData>
+      <!---<LocationData>
+         <RemoteJob>No</RemoteJob>
+         <LocationID>AA1</LocationID>
+         <LocationName>Aus A</LocationName>
+         <StreetAddress>50 McPherson Road</StreetAddress>
+         <City>Tallangatta</City>
+         <State>Victoria</State>
+         <PostalCode>3700</PostalCode>
+         <Country>Australia</Country>
+      </LocationData> -->
+      <LocationData>
+         <RemoteJob>No</RemoteJob>
+         <LocationID>AA1123</LocationID>
+         <LocationName></LocationName>
+         <StreetAddress></StreetAddress>
+         <City></City>
+         <State>DK-84</State>
+         <PostalCode></PostalCode>
+         <Country>Denmark</Country>
+      </LocationData>
+      <AdditionalData>
+         <InternalJob>No</InternalJob>
+      </AdditionalData>
+         <InterviewUsers>
+            <RecruiterName>Recruiter Usera</RecruiterName>
+            <RecruiterEmail>dummyuser1@example.com</RecruiterEmail>
+            <HiringManagerName>Hiring Usera</HiringManagerName>
+            <HiringManagerEmail>dummyuser2@example.com</HiringManagerEmail>
+         </InterviewUsers>
+   </JobRequisition>
+
+
+   <!-- Multi-location Job Requisition -->
+   <!-- <JobRequisition>
+      <DefaultData>
+         <RequisitionID>JR-003</RequisitionID>
+         <Title>Multi-location Job Requisition</Title>
+         <Description>This is a Multi-location Job Requisition</Description>
+         <ApplyURL>https://www.google.com</ApplyURL>
+         <EmployeeType>Regular</EmployeeType>
+         <EmploymentStatus>Hourly</EmploymentStatus>
+         <Category>Non-Store</Category>
+         </DefaultData>
+      <LocationData>
+         <RemoteJob>No</RemoteJob>
+         <LocationID>123A</LocationID>
+         <LocationName>East A</LocationName>
+         <StreetAddress>1235 E Crescent Harbor Rd</StreetAddress>
+         <City>Oak Harbor</City>
+         <State></State>
+         <PostalCode>98277</PostalCode>
+         <Country>United States</Country>
+      </LocationData> -->
+      <!--<AdditionalLocationData>
+         <RemoteJob>No</RemoteJob>
+         <LocationID>123B</LocationID>
+         <LocationName>East B</LocationName>
+         <StreetAddress>9408 51st Ave SE</StreetAddress>
+         <City>Olympia</City>
+         <State></State>
+         <PostalCode>98513</PostalCode>
+         <Country>United States</Country>
+      </AdditionalLocationData> 
+      <AdditionalData>
+         <InternalJob>No</InternalJob>
+      </AdditionalData>
+         <InterviewUsers>
+            <RecruiterName>Recruiter Usera</RecruiterName>
+            <RecruiterEmail>thinh.dinh+recruiter1@paradox.ai</RecruiterEmail>
+            <HiringManagerName>Hiring Usera</HiringManagerName>
+            <HiringManagerEmail>thinh.dinh+hiring1@paradox.ai</HiringManagerEmail>
+         </InterviewUsers>
+   </JobRequisition> -->
+   
+</JobRequisitions>

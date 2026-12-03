@@ -22,6 +22,8 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 UPLOAD_CHUNK_SIZE = 2 * 1024 * 1024
 MAX_UPLOAD_SIZE = 1024 * 1024 * 1024
 PREVIEW_BYTES = 256 * 1024
+RESULT_DISPLAY_LINE_LIMIT = 1000
+RESULT_DISPLAY_BYTE_LIMIT = 2 * 1024 * 1024
 
 ALLOWED_EXTENSIONS = {'json', 'xml', 'txt', 'csv'}
 _tool_jobs = {}
@@ -117,19 +119,112 @@ def upload_file():
     except OSError as exc:
         return jsonify({'error': 'Could not store the upload: {0}'.format(exc)}), 500
 
+_MISSING = object()
+
+
+def _walk_path(value, parts):
+    if not parts:
+        return value
+    head, rest = parts[0], parts[1:]
+    if isinstance(value, list):
+        if head.isdigit():
+            index = int(head)
+            if index < 0 or index >= len(value):
+                return _MISSING
+            return _walk_path(value[index], rest)
+        found = []
+        for item in value:
+            walked = _walk_path(item, parts)
+            if walked is not _MISSING:
+                found.append(walked)
+        return found if found else _MISSING
+    if isinstance(value, dict) and head in value:
+        return _walk_path(value[head], rest)
+    return _MISSING
+
+
+def _search_key(value, key):
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for child_key, child in node.items():
+                if child_key == key and not isinstance(child, (dict, list)):
+                    found.append(child)
+                elif child_key == key and isinstance(child, list) and all(not isinstance(item, (dict, list)) for item in child):
+                    found.extend(child)
+                else:
+                    walk(child)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(value)
+    return found if found else _MISSING
+
+
+def _present(value):
+    if value is None or value is _MISSING:
+        return ''
+    if isinstance(value, list):
+        return ' | '.join(_present(item) for item in value)
+    if isinstance(value, dict):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    return value
+
+
 def _lookup(item, field):
-    value = item
-    for part in str(field).split('.'):
-        if isinstance(value, dict):
-            value = value.get(part, '')
-        elif isinstance(value, list):
-            try:
-                value = value[int(part)]
-            except (ValueError, IndexError):
-                return ''
-        else:
-            return ''
-    return '' if value is None else value
+    parts = [part for part in str(field).split('.') if part != '']
+    walked = _walk_path(item, parts)
+    if walked is _MISSING and len(parts) == 1:
+        walked = _search_key(item, parts[0])
+    if walked is _MISSING:
+        return ''
+    return _present(walked)
+
+
+def _flatten_value(value, prefix, out):
+    if isinstance(value, dict):
+        if not value:
+            if prefix:
+                out[prefix] = ''
+            return
+        for key, child in value.items():
+            path = '{0}.{1}'.format(prefix, key) if prefix else str(key)
+            _flatten_value(child, path, out)
+        return
+    if isinstance(value, list):
+        if not value:
+            if prefix:
+                out[prefix] = ''
+            return
+        if all(not isinstance(item, (dict, list)) for item in value):
+            out[prefix] = ' | '.join('' if item is None else _present(item) for item in value)
+            return
+        grouped = {}
+        order = []
+        for item in value:
+            flat = {}
+            _flatten_value(item, prefix, flat)
+            for key, item_value in flat.items():
+                if key not in grouped:
+                    grouped[key] = []
+                    order.append(key)
+                grouped[key].append('' if item_value is None else str(item_value))
+        for key in order:
+            out[key] = ' | '.join(grouped[key])
+        return
+    if prefix:
+        out[prefix] = '' if value is None else _present(value)
+
+
+def _csv_delimiter(params):
+    delimiter = params.get('delimiter') or ','
+    if not isinstance(delimiter, str) or len(delimiter) != 1 or delimiter in '\r\n':
+        return ','
+    return delimiter
 
 
 def _match_value(actual, operator, expected):
@@ -222,6 +317,32 @@ def _json_records(path, array_path):
         yield _as_record(data)
 
 
+def _xml_element_value(element, include_attributes):
+    value = {}
+    if include_attributes:
+        for key, attr in element.attrib.items():
+            value['@' + key] = attr
+    children = list(element)
+    if not children:
+        text = (element.text or '').strip()
+        if not value:
+            return text
+        if text:
+            value['value'] = text
+        return value
+    for child in children:
+        child_value = _xml_element_value(child, include_attributes)
+        if child.tag in value:
+            existing = value[child.tag]
+            if isinstance(existing, list):
+                existing.append(child_value)
+            else:
+                value[child.tag] = [existing, child_value]
+        else:
+            value[child.tag] = child_value
+    return value
+
+
 def _xml_records(path, record_tag, include_attributes):
     import xml.etree.ElementTree as ET
     stack = []
@@ -231,14 +352,8 @@ def _xml_records(path, record_tag, include_attributes):
             continue
         matched = element.tag == record_tag if record_tag else len(stack) == 2
         if matched:
-            record = {}
-            if include_attributes:
-                record.update({'@' + key: value for key, value in element.attrib.items()})
-            for child in list(element):
-                record[child.tag] = child.text or ''
-            if not record and (element.text or '').strip():
-                record['value'] = element.text.strip()
-            yield record
+            record = _xml_element_value(element, include_attributes)
+            yield record if isinstance(record, dict) else {'value': record}
             element.clear()
         stack.pop()
 
@@ -263,8 +378,31 @@ def _run_tool_job(job_id, path, operation, params):
         fields = [field.strip() for field in str(params.get('fields') or '').split(',') if field.strip()]
         count = 0
         with open(output, 'w', encoding='utf-8', newline='') as destination:
-            if extension == 'csv':
-                writer = csv.writer(destination)
+            if extension == 'csv' and operation.endswith('_to_csv'):
+                writer = csv.writer(destination, delimiter=_csv_delimiter(params), lineterminator='\n')
+                headers = []
+                seen = set()
+                for record in _records_for(path, operation, params):
+                    if not _keep_record(record, params):
+                        continue
+                    flat = {}
+                    _flatten_value(record, '', flat)
+                    for key in flat:
+                        if key not in seen:
+                            seen.add(key)
+                            headers.append(key)
+                if not headers:
+                    headers = ['value']
+                writer.writerow(headers)
+                for record in _records_for(path, operation, params):
+                    if not _keep_record(record, params):
+                        continue
+                    flat = {}
+                    _flatten_value(record, '', flat)
+                    writer.writerow([flat.get(header, '') for header in headers])
+                    count += 1
+            elif extension == 'csv':
+                writer = csv.writer(destination, delimiter=_csv_delimiter(params), lineterminator='\n')
                 header_written = False
                 for record in _records_for(path, operation, params):
                     if not _keep_record(record, params):
@@ -274,7 +412,7 @@ def _run_tool_job(job_id, path, operation, params):
                     if not header_written:
                         writer.writerow(fields)
                         header_written = True
-                    writer.writerow([_lookup(record, field) if isinstance(_lookup(record, field), (str, int, float)) else json.dumps(_lookup(record, field), ensure_ascii=False) for field in fields])
+                    writer.writerow([_present(_lookup(record, field)) for field in fields])
                     count += 1
             elif extension == 'json':
                 destination.write('[')
@@ -339,6 +477,52 @@ def download_tool_job(job_id):
     if not job or job.get('status') != 'completed':
         return jsonify({'error': 'Job is not complete'}), 409
     return send_file(job['output'], as_attachment=True, download_name=job.get('download_name', 'tsetools-result.csv'))
+
+
+def result_display_text(path, line_limit=RESULT_DISPLAY_LINE_LIMIT, byte_limit=RESULT_DISPLAY_BYTE_LIMIT):
+    """Return result text when it fits on the page, otherwise None.
+
+    A result fits when it has at most line_limit lines and stays within byte_limit.
+    The byte limit keeps a single huge line, such as compact JSON, out of the browser.
+    """
+    chunks = []
+    size = 0
+    newlines = 0
+    with open(path, 'r', encoding='utf-8', newline='') as source:
+        while True:
+            block = source.read(65536)
+            if not block:
+                break
+            size += len(block.encode('utf-8'))
+            if size > byte_limit:
+                return None
+            newlines += block.count('\n')
+            if newlines > line_limit:
+                return None
+            chunks.append(block)
+    text = ''.join(chunks)
+    if not text:
+        return ''
+    line_count = newlines if text.endswith('\n') else newlines + 1
+    if line_count > line_limit:
+        return None
+    return text
+
+
+@app.route('/api/tools/jobs/<job_id>/preview', methods=['GET'])
+def preview_tool_job(job_id):
+    with _tool_jobs_lock:
+        job = _tool_jobs.get(job_id)
+        job = dict(job) if job else None
+    if not job or job.get('status') != 'completed' or not job.get('output'):
+        return jsonify({'error': 'Job is not complete'}), 409
+    try:
+        text = result_display_text(job['output'])
+    except OSError:
+        return jsonify({'error': 'Result is no longer available'}), 404
+    if text is None:
+        return jsonify({'truncated': True, 'line_limit': RESULT_DISPLAY_LINE_LIMIT})
+    return jsonify({'truncated': False, 'text': text, 'line_limit': RESULT_DISPLAY_LINE_LIMIT})
 
 
 def main():
