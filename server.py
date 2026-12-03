@@ -22,6 +22,8 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 UPLOAD_CHUNK_SIZE = 2 * 1024 * 1024
 MAX_UPLOAD_SIZE = 1024 * 1024 * 1024
 PREVIEW_BYTES = 256 * 1024
+RESULT_DISPLAY_LINE_LIMIT = 1000
+RESULT_DISPLAY_BYTE_LIMIT = 2 * 1024 * 1024
 
 ALLOWED_EXTENSIONS = {'json', 'xml', 'txt', 'csv'}
 _tool_jobs = {}
@@ -339,6 +341,52 @@ def download_tool_job(job_id):
     if not job or job.get('status') != 'completed':
         return jsonify({'error': 'Job is not complete'}), 409
     return send_file(job['output'], as_attachment=True, download_name=job.get('download_name', 'tsetools-result.csv'))
+
+
+def result_display_text(path, line_limit=RESULT_DISPLAY_LINE_LIMIT, byte_limit=RESULT_DISPLAY_BYTE_LIMIT):
+    """Return result text when it fits on the page, otherwise None.
+
+    A result fits when it has at most line_limit lines and stays within byte_limit.
+    The byte limit keeps a single huge line, such as compact JSON, out of the browser.
+    """
+    chunks = []
+    size = 0
+    newlines = 0
+    with open(path, 'r', encoding='utf-8', newline='') as source:
+        while True:
+            block = source.read(65536)
+            if not block:
+                break
+            size += len(block.encode('utf-8'))
+            if size > byte_limit:
+                return None
+            newlines += block.count('\n')
+            if newlines > line_limit:
+                return None
+            chunks.append(block)
+    text = ''.join(chunks)
+    if not text:
+        return ''
+    line_count = newlines if text.endswith('\n') else newlines + 1
+    if line_count > line_limit:
+        return None
+    return text
+
+
+@app.route('/api/tools/jobs/<job_id>/preview', methods=['GET'])
+def preview_tool_job(job_id):
+    with _tool_jobs_lock:
+        job = _tool_jobs.get(job_id)
+        job = dict(job) if job else None
+    if not job or job.get('status') != 'completed' or not job.get('output'):
+        return jsonify({'error': 'Job is not complete'}), 409
+    try:
+        text = result_display_text(job['output'])
+    except OSError:
+        return jsonify({'error': 'Result is no longer available'}), 404
+    if text is None:
+        return jsonify({'truncated': True, 'line_limit': RESULT_DISPLAY_LINE_LIMIT})
+    return jsonify({'truncated': False, 'text': text, 'line_limit': RESULT_DISPLAY_LINE_LIMIT})
 
 
 def main():
