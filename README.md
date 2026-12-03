@@ -1,7 +1,13 @@
-## Requirements:
-- Python 3.7+
-- Git
-- VSCode or any IDE
+## Requirements
+
+To run the app:
+
+- Python 3.9 or newer. The current packages, including Flask, FastAPI, and Pydantic, require Python 3.9.
+- Git. The install and run scripts clone the repository and pull the latest `main` branch.
+- A web browser. The scripts start the server and open it at http://127.0.0.1:5000/.
+- Internet access the first time, so Git can clone the repository and pip can install `requirements.txt`.
+
+An editor such as VS Code is useful when you change the code. The install scripts create the virtual environment and install the Python packages for you.
 
 ## Tests
 
@@ -47,3 +53,9 @@ Go to your project folder
 - Clone the repository from the main branch when no checkout exists
 - Activate the virtual environment
 - Start the tools server and open it in your browser at http://127.0.0.1:5000/
+
+## Contributing
+
+Contributions are welcome. Feel free to add a new feature, then commit and push the code if you would like to.
+
+Before you commit and push, prompt your AI assistant with: "run unit test and regression test before commit and push". That keeps a new feature from breaking the others.
