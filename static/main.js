@@ -73,6 +73,184 @@ function clearResultField(output) {
     output.value = '';
 }
 
+function selectedDelimiter(elementId) {
+    const element = document.getElementById(elementId);
+    return element && element.value ? element.value : ',';
+}
+
+function escapeCsvValue(value, delimiter) {
+    const text = value == null ? '' : String(value);
+    if (text.includes(delimiter) || text.includes('"') || text.includes('\n') || text.includes('\r')) {
+        return '"' + text.replace(/"/g, '""') + '"';
+    }
+    return text;
+}
+
+function rowsToCsv(headers, rows, delimiter) {
+    const separator = delimiter || ',';
+    const lines = [headers.map(header => escapeCsvValue(header, separator)).join(separator)];
+    rows.forEach(row => {
+        lines.push(headers.map(header => escapeCsvValue(row[header], separator)).join(separator));
+    });
+    return lines.join('\n') + '\n';
+}
+
+function flattenJsonRecord(value, prefix, out) {
+    if (Array.isArray(value)) {
+        if (!value.length) {
+            if (prefix) out[prefix] = '';
+            return;
+        }
+        if (value.every(item => item == null || typeof item !== 'object')) {
+            out[prefix] = value.map(item => item == null ? '' : String(item)).join(' | ');
+            return;
+        }
+        const grouped = {};
+        const order = [];
+        value.forEach(item => {
+            const flat = {};
+            flattenJsonRecord(item, prefix, flat);
+            Object.keys(flat).forEach(key => {
+                if (!grouped[key]) {
+                    grouped[key] = [];
+                    order.push(key);
+                }
+                grouped[key].push(flat[key]);
+            });
+        });
+        order.forEach(key => {
+            out[key] = grouped[key].join(' | ');
+        });
+        return;
+    }
+    if (value && typeof value === 'object') {
+        const keys = Object.keys(value);
+        if (!keys.length) {
+            if (prefix) out[prefix] = '';
+            return;
+        }
+        keys.forEach(key => {
+            flattenJsonRecord(value[key], prefix ? prefix + '.' + key : key, out);
+        });
+        return;
+    }
+    if (prefix) out[prefix] = value == null ? '' : String(value);
+}
+
+function flattenXmlElement(element, prefix, out, includeAttributes) {
+    if (includeAttributes && element.attributes) {
+        for (let index = 0; index < element.attributes.length; index++) {
+            const attribute = element.attributes[index];
+            const name = prefix ? prefix + '.@' + attribute.name : '@' + attribute.name;
+            out[name] = attribute.value;
+        }
+    }
+    const children = Array.from(element.children);
+    if (!children.length) {
+        if (prefix) out[prefix] = element.textContent || '';
+        return;
+    }
+    const groups = new Map();
+    children.forEach(child => {
+        if (!groups.has(child.tagName)) groups.set(child.tagName, []);
+        groups.get(child.tagName).push(child);
+    });
+    groups.forEach((nodes, tag) => {
+        const path = prefix ? prefix + '.' + tag : tag;
+        if (nodes.length === 1) {
+            flattenXmlElement(nodes[0], path, out, includeAttributes);
+            return;
+        }
+        const grouped = {};
+        const order = [];
+        nodes.forEach(node => {
+            const flat = {};
+            flattenXmlElement(node, path, flat, includeAttributes);
+            Object.keys(flat).forEach(key => {
+                if (!grouped[key]) {
+                    grouped[key] = [];
+                    order.push(key);
+                }
+                grouped[key].push(flat[key]);
+            });
+        });
+        order.forEach(key => {
+            out[key] = grouped[key].join(' | ');
+        });
+    });
+}
+
+function walkDataPath(value, parts) {
+    if (!parts.length) return value;
+    if (Array.isArray(value)) {
+        const found = value.map(item => walkDataPath(item, parts)).filter(item => item !== undefined);
+        return found.length ? found : undefined;
+    }
+    if (value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, parts[0])) {
+        return walkDataPath(value[parts[0]], parts.slice(1));
+    }
+    return undefined;
+}
+
+function collectDataKey(node, key, found) {
+    if (Array.isArray(node)) {
+        node.forEach(item => collectDataKey(item, key, found));
+        return;
+    }
+    if (!node || typeof node !== 'object') return;
+    Object.keys(node).forEach(childKey => {
+        const child = node[childKey];
+        if (childKey === key) {
+            if (Array.isArray(child)) {
+                child.forEach(item => {
+                    if (item && typeof item === 'object') collectDataKey(item, key, found);
+                    else if (item != null && item !== '') found.push(item);
+                });
+            } else if (child && typeof child === 'object') {
+                collectDataKey(child, key, found);
+            } else if (child != null) {
+                found.push(child);
+            }
+        } else {
+            collectDataKey(child, key, found);
+        }
+    });
+}
+
+function formatDataValue(value) {
+    if (Array.isArray(value)) {
+        return value.map(formatDataValue).filter(item => item !== '').join(' | ');
+    }
+    if (value == null) return '';
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
+}
+
+function lookupDataField(item, field) {
+    const parts = String(field || '').split('.').filter(Boolean);
+    const walked = walkDataPath(item, parts);
+    if (walked !== undefined) return formatDataValue(walked);
+    if (parts.length === 1) {
+        const found = [];
+        collectDataKey(item, parts[0], found);
+        if (found.length) return found.map(formatDataValue).join(' | ');
+    }
+    return '';
+}
+
+function xmlElementToData(element) {
+    const children = Array.from(element.children);
+    if (!children.length) return element.textContent || '';
+    const data = {};
+    children.forEach(child => {
+        const value = xmlElementToData(child);
+        if (data[child.tagName] === undefined) data[child.tagName] = value;
+        else if (Array.isArray(data[child.tagName])) data[child.tagName].push(value);
+        else data[child.tagName] = [data[child.tagName], value];
+    });
+    return data;
+}
+
 async function uploadLargeFileInChunks(file, onProgress) {
     if (file.size > 1024 * 1024 * 1024) throw new Error('The maximum file size is 1 GB.');
     const chunkSize = 2 * 1024 * 1024;
@@ -405,7 +583,10 @@ function extractJsonPreview() {
             if (pField && pValue) {
                 pField = pField.trim();
                 pValue = pValue.trim();
-                data = data.filter(item => String(item[pField]) === pValue);
+                data = data.filter(item => {
+                    const actual = lookupDataField(item, pField);
+                    return actual === pValue || actual.split(' | ').includes(pValue);
+                });
             }
         }
         
@@ -425,30 +606,8 @@ function extractJsonPreview() {
                     } else {
                         row[f] = '';
                     }
-                } else if (f.includes('.')) {
-                    const parts = f.split('.');
-                    let value = item;
-                    for (let i = 0; i < parts.length; i++) {
-                        if (!value) break;
-                        if (Array.isArray(value)) {
-                            value = value.map(el => {
-                                let v = el;
-                                for (let j = i; j < parts.length; j++) {
-                                    v = v?.[parts[j]];
-                                }
-                                return v;
-                            }).filter(v => v !== undefined).join('\n');
-                            break;
-                        } else if (typeof value === 'object') {
-                            value = value[parts[i]];
-                        } else {
-                            value = undefined;
-                            break;
-                        }
-                    }
-                    row[f] = value !== undefined ? value : '';
                 } else {
-                    row[f] = item[f];
+                    row[f] = lookupDataField(item, f);
                 }
             });
             return row;
@@ -526,46 +685,22 @@ function extractXmlPreview() {
         if (!items.length) {
             throw new Error('No XML items found under the root element');
         }
-        let data = items.map(item => {
-            let obj = {};
-            Array.from(item.children).forEach(child => {
-                if (child.children.length > 0) {
-                    obj[child.tagName] = Array.from(child.children).map(sub => {
-                        let subObj = {};
-                        Array.from(sub.children).forEach(subChild => {
-                            subObj[subChild.tagName] = subChild.textContent;
-                        });
-                        return subObj;
-                    });
-                } else {
-                    obj[child.tagName] = child.textContent;
-                }
-            });
-            return obj;
-        });
+        let data = items.map(item => xmlElementToData(item));
         if (parentCond) {
             let [pField, pValue] = parentCond.split('=');
             if (pField && pValue) {
                 pField = pField.trim();
                 pValue = pValue.trim();
-                data = data.filter(item => String(item[pField]) === pValue);
+                data = data.filter(item => {
+                    const actual = lookupDataField(item, pField);
+                    return actual === pValue || actual.split(' | ').includes(pValue);
+                });
             }
         }
         let rows = data.map(item => {
             let row = {};
             fields.forEach(f => {
-                if (f.includes('.')) {
-                    let [parent, child] = f.split('.');
-                    if (Array.isArray(item[parent])) {
-                        row[f] = item[parent].map(sub => sub[child]).join('\n');
-                    } else if (item[parent]) {
-                        row[f] = item[parent][child];
-                    } else {
-                        row[f] = '';
-                    }
-                } else {
-                    row[f] = item[f];
-                }
+                row[f] = lookupDataField(item, f);
             });
             return row;
         });
@@ -2703,7 +2838,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const output = document.getElementById('xmlCsvOutput');
             const rootElement = document.getElementById('xmlRootElement').value.trim();
             const includeAttributes = document.getElementById('includeAttributes').checked;
-            if (runServerBacked('xml-csv', 'xml_to_csv', {record_tag: rootElement, include_attributes: includeAttributes}, 'xmlCsvOutput')) return;
+            const delimiter = selectedDelimiter('xmlCsvDelimiter');
+            if (runServerBacked('xml-csv', 'xml_to_csv', {record_tag: rootElement, include_attributes: includeAttributes, delimiter: delimiter}, 'xmlCsvOutput')) return;
 
             try {
                 const parser = new DOMParser();
@@ -2749,65 +2885,25 @@ document.addEventListener('DOMContentLoaded', function() {
                     throw new Error(`No elements found with tag name: ${rootElement || 'auto-detected'}`);
                 }
 
-                // Extract headers from first element
-                const headers = new Set();
-                const firstElement = elements[0];
-
-                // Add attributes as headers if enabled
-                if (includeAttributes && firstElement.attributes) {
-                    for (let i = 0; i < firstElement.attributes.length; i++) {
-                        headers.add('@' + firstElement.attributes[i].name);
-                    }
-                }
-
-                // Add child element names as headers
-                const childNodes = firstElement.children;
-                for (let i = 0; i < childNodes.length; i++) {
-                    headers.add(childNodes[i].tagName);
-                }
-
-                // Convert to array and sort for consistent order
-                const headerArray = Array.from(headers).sort();
-
-                if (headerArray.length === 0) {
+                const flatRows = Array.from(elements).map(element => {
+                    const flat = {};
+                    flattenXmlElement(element, '', flat, includeAttributes);
+                    return flat;
+                });
+                const headers = [];
+                const seen = new Set();
+                flatRows.forEach(row => {
+                    Object.keys(row).forEach(key => {
+                        if (!seen.has(key)) {
+                            seen.add(key);
+                            headers.push(key);
+                        }
+                    });
+                });
+                if (!headers.length) {
                     throw new Error('No data fields found in XML elements');
                 }
-
-                // Build CSV
-                let csv = headerArray.join(',') + '\n';
-
-                // Process each element
-                for (let i = 0; i < elements.length; i++) {
-                    const element = elements[i];
-                    const row = [];
-
-                    for (const header of headerArray) {
-                        let value = '';
-
-                        if (header.startsWith('@')) {
-                            // Attribute
-                            const attrName = header.substring(1);
-                            value = element.getAttribute(attrName) || '';
-                        } else {
-                            // Child element
-                            const childElement = element.getElementsByTagName(header)[0];
-                            if (childElement) {
-                                value = childElement.textContent || '';
-                            }
-                        }
-
-                        // Escape CSV values
-                        if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-                            value = '"' + value.replace(/"/g, '""') + '"';
-                        }
-
-                        row.push(value);
-                    }
-
-                    csv += row.join(',') + '\n';
-                }
-
-                setResultField(output, csv);
+                setResultField(output, rowsToCsv(headers, flatRows, delimiter));
 
             } catch (error) {
                 showResultError(output, 'Error: ' + error.message);
@@ -2851,6 +2947,7 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('xmlFileInput').value = '';
             document.getElementById('xmlRootElement').value = 'user';
             document.getElementById('includeAttributes').checked = true;
+            document.getElementById('xmlCsvDelimiter').value = ',';
             hideXmlUploadStatus();
         }
 
@@ -3215,28 +3312,32 @@ document.addEventListener('DOMContentLoaded', function() {
         function convertJsonToCsv() {
             const input = document.getElementById('jsonCsvInput').value;
             const output = document.getElementById('csvOutput');
-            if (runServerBacked('json-csv', 'json_to_csv', {}, 'csvOutput')) return;
+            const delimiter = selectedDelimiter('jsonCsvDelimiter');
+            if (runServerBacked('json-csv', 'json_to_csv', {delimiter: delimiter}, 'csvOutput')) return;
 
             try {
                 const data = JSON.parse(input);
 
-                if (!Array.isArray(data) || data.length === 0) {
+                if (!Array.isArray(data) || data.length === 0 || data.some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
                     throw new Error('Input must be a non-empty array of objects');
                 }
 
-
-                const headers = Object.keys(data[0]);
-                let csv = headers.join(',') + '\n';
-
-                data.forEach(row => {
-                    const values = headers.map(header => {
-                        const value = row[header];
-                        return typeof value === 'string' && value.includes(',') ? `"${value}"` : value;
-                    });
-                    csv += values.join(',') + '\n';
+                const flatRows = data.map(item => {
+                    const flat = {};
+                    flattenJsonRecord(item, '', flat);
+                    return flat;
                 });
-
-                setResultField(output, csv);
+                const headers = [];
+                const seen = new Set();
+                flatRows.forEach(row => {
+                    Object.keys(row).forEach(key => {
+                        if (!seen.has(key)) {
+                            seen.add(key);
+                            headers.push(key);
+                        }
+                    });
+                });
+                setResultField(output, rowsToCsv(headers, flatRows, delimiter));
             } catch (error) {
                 showResultError(output, 'Error: ' + error.message);
             }
@@ -3277,6 +3378,7 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('jsonCsvInput').value = '';
             clearResultField(document.getElementById('csvOutput'));
             document.getElementById('jsonFileInput').value = '';
+            document.getElementById('jsonCsvDelimiter').value = ',';
             hideUploadStatus();
         }
 
@@ -3578,7 +3680,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 function matchConditionDeep(item, fieldPath, operator, targetValue, targetNumValue) {
                     const parts = fieldPath.split('.');
-                    const values = collectValuesAtPath(item, parts);
+                    let values = collectValuesAtPath(item, parts);
+                    if ((!values || values.length === 0) && parts.length === 1) {
+                        const found = [];
+                        collectDataKey(item, parts[0], found);
+                        values = found;
+                    }
                     if (!values || values.length === 0) return false;
                     return values.some(v => evaluateConditionOptimized(v, operator, targetValue, targetNumValue));
                 }
@@ -3860,17 +3967,21 @@ document.addEventListener('DOMContentLoaded', function() {
 
                         if (condition.type === 'attribute') {
                             fieldValue = element.getAttribute(condition.field) || '';
-                        } else {
-                            const childElement = element.getElementsByTagName(condition.field)[0];
-                            fieldValue = childElement ? childElement.textContent : '';
+                            return evaluateConditionOptimized(
+                                fieldValue,
+                                condition.operator,
+                                condition.value,
+                                parseFloat(condition.value)
+                            );
                         }
-
-                        return evaluateConditionOptimized(
-                            fieldValue,
+                        const matches = Array.from(element.getElementsByTagName(condition.field));
+                        const candidates = matches.length ? matches.map(match => match.textContent || '') : [''];
+                        return candidates.some(candidate => evaluateConditionOptimized(
+                            candidate,
                             condition.operator,
                             condition.value,
                             parseFloat(condition.value)
-                        );
+                        ));
                     });
 
                     return logicOperator === 'AND' ? results.every(r => r) : results.some(r => r);

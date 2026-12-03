@@ -268,6 +268,135 @@ class BrowserFeatureRegressionTests(unittest.TestCase):
         self.assertIn("DMARC", report)
         self.assertIn("MIME", report)
 
+    def test_sample_json_convert_filter_and_extract(self):
+        sample = Path(__file__).resolve().parents[2].joinpath("testdata", "json2csv.json").read_text(encoding="utf-8")
+        converted = self.driver.execute_script(
+            """
+            document.getElementById('jsonCsvInput').value = arguments[0];
+            document.getElementById('jsonCsvDelimiter').value = ';';
+            convertJsonToCsv();
+            return document.getElementById('csvOutput').value;
+            """,
+            sample,
+        )
+        header = converted.split("\n", 1)[0]
+        self.assertIn("title", header.split(";"))
+        self.assertIn("user.type", header.split(";"))
+        self.assertIn("location.country", header.split(";"))
+        self.assertIn("custom_fields.key", header.split(";"))
+        self.assertIn("JSON 2 CSV", converted)
+        self.assertIn("Recruiter | HiringManager", converted)
+        self.assertIn("United States", converted)
+        self.assertIn("App Template", converted)
+        self.assertIn("Job Country", converted)
+
+        extracted = self.driver.execute_script(
+            """
+            document.getElementById('extractJsonInput').value = arguments[0];
+            document.getElementById('extractJsonParent').value = '';
+            document.getElementById('extractJsonFields').value = 'title,type,country,key';
+            extractJsonPreview();
+            return document.getElementById('extractJsonOutput').value;
+            """,
+            sample,
+        )
+        self.assertIn("title,type,country,key", extracted)
+        self.assertIn("JSON 2 CSV", extracted)
+        self.assertIn("Recruiter", extracted)
+        self.assertIn("HiringManager", extracted)
+        self.assertIn("United States", extracted)
+        self.assertIn("App Template", extracted)
+
+        filtered = self.driver.execute_script(
+            """
+            document.getElementById('jsonFilterInput').value = arguments[0];
+            document.getElementById('jsonArrayPath').value = '';
+            document.getElementById('jsonFieldName-1').value = 'country';
+            document.getElementById('jsonOperator-1').value = 'equals';
+            document.getElementById('jsonFieldValue-1').value = 'United States';
+            applyJsonFilter();
+            const matched = document.getElementById('jsonFilterOutput').value;
+            document.getElementById('jsonFieldName-1').value = 'user.type';
+            document.getElementById('jsonFieldValue-1').value = 'Recruiter';
+            applyJsonFilter();
+            const nested = document.getElementById('jsonFilterOutput').value;
+            document.getElementById('jsonFieldValue-1').value = 'Missing Person';
+            applyJsonFilter();
+            return {matched: matched, nested: nested, missed: document.getElementById('jsonFilterOutput').value};
+            """,
+            sample,
+        )
+        self.assertIn("JSON 2 CSV", filtered["matched"])
+        self.assertIn("App Template", filtered["nested"])
+        self.assertEqual("[]", filtered["missed"])
+
+    def test_sample_xml_convert_filter_and_extract(self):
+        sample = Path(__file__).resolve().parents[2].joinpath("testdata", "xml2csv.xml").read_text(encoding="utf-8")
+        converted = self.driver.execute_script(
+            """
+            document.getElementById('xmlCsvInput').value = arguments[0];
+            document.getElementById('xmlRootElement').value = 'JobRequisition';
+            document.getElementById('includeAttributes').checked = true;
+            document.getElementById('xmlCsvDelimiter').value = '|';
+            convertXmlToCsv();
+            return document.getElementById('xmlCsvOutput').value;
+            """,
+            sample,
+        )
+        header = converted.split("\n", 1)[0]
+        columns = header.split("|")
+        self.assertIn("DefaultData.RequisitionID", columns)
+        self.assertIn("LocationData.Country", columns)
+        self.assertIn("InterviewUsers.RecruiterName", columns)
+        self.assertIn("MY_TEST_REQ_1", converted)
+        self.assertIn("Denmark", converted)
+        self.assertIn("Recruiter Usera", converted)
+
+        extracted = self.driver.execute_script(
+            """
+            document.getElementById('extractXmlInput').value = arguments[0];
+            document.getElementById('extractXmlParent').value = '';
+            document.getElementById('extractXmlFields').value = 'RequisitionID,Country,RecruiterName';
+            extractXmlPreview();
+            const shortNames = document.getElementById('extractXmlOutput').value;
+            document.getElementById('extractXmlFields').value = 'DefaultData.RequisitionID,LocationData.Country,InterviewUsers.RecruiterName';
+            extractXmlPreview();
+            return {shortNames: shortNames, paths: document.getElementById('extractXmlOutput').value};
+            """,
+            sample,
+        )
+        self.assertIn("MY_TEST_REQ_1", extracted["shortNames"])
+        self.assertIn("Denmark", extracted["shortNames"])
+        self.assertIn("Recruiter Usera", extracted["shortNames"])
+        self.assertIn("MY_TEST_REQ_1", extracted["paths"])
+        self.assertIn("Denmark", extracted["paths"])
+        self.assertIn("Recruiter Usera", extracted["paths"])
+
+        filtered = self.driver.execute_script(
+            """
+            document.getElementById('xmlFilterInput').value = arguments[0];
+            document.getElementById('xmlElementName').value = 'JobRequisition';
+            document.getElementById('xmlFieldType-1').value = 'element';
+            document.getElementById('xmlFieldName-1').value = 'RequisitionID';
+            document.getElementById('xmlOperator-1').value = 'equals';
+            document.getElementById('xmlFieldValue-1').value = 'MY_TEST_REQ_1';
+            applyXmlFilter();
+            const matched = document.getElementById('xmlFilterOutput').value;
+            document.getElementById('xmlFieldName-1').value = 'Country';
+            document.getElementById('xmlFieldValue-1').value = 'Denmark';
+            applyXmlFilter();
+            const country = document.getElementById('xmlFilterOutput').value;
+            document.getElementById('xmlFieldValue-1').value = 'Nowhere';
+            applyXmlFilter();
+            return {matched: matched, country: country, missed: document.getElementById('xmlFilterOutput').value};
+            """,
+            sample,
+        )
+        self.assertIn("MY_TEST_REQ_1", filtered["matched"])
+        self.assertIn("Recruiter Usera", filtered["matched"])
+        self.assertIn("Denmark", filtered["country"])
+        self.assertEqual("No matches found", filtered["missed"])
+
 
 if __name__ == "__main__":
     unittest.main()
